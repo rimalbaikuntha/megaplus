@@ -48,7 +48,14 @@ if (config('app.debug')) {
     error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
     ini_set('display_errors', '0');
     ini_set('log_errors', '1');
-    ini_set('error_log', MP_ROOT . '/storage/logs/php-error.log');
+    // On a container host the disk is not writable and nobody reads a file
+    // nobody can download: send the log to the platform's stream instead.
+    ini_set(
+        'error_log',
+        config('logging.driver') === 'stderr'
+            ? 'php://stderr'
+            : MP_ROOT . '/storage/logs/php-error.log'
+    );
 }
 
 /* ----------------------------------------------------------- the session */
@@ -61,7 +68,22 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
         'samesite' => 'Lax',
         'secure'   => (($_SERVER['HTTPS'] ?? '') === 'on') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
     ]);
+
+    if (config('session.driver') === 'database') {
+        // Falls back to files if the table is not there yet, so a half-finished
+        // install still shows you a page instead of a stack trace.
+        \App\Core\SessionStore::register();
+    }
+
     session_start();
+
+    // Containers are killed without warning; flush the session early rather
+    // than hoping the shutdown handler gets its turn.
+    register_shutdown_function(static function (): void {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    });
 }
 
 /* --------------------------------------------------------------- helpers */

@@ -78,6 +78,9 @@ $router->get('/unsubscribe',            'InquiryController@unsubscribe');
 $router->post('/inquiry',               'InquiryController@store');
 $router->post('/newsletter',            'InquiryController@newsletter');
 
+// Files stored in the database (STORAGE_DRIVER=database); a no-op otherwise.
+$router->get('/media/{id:\d+}/{name}', 'MediaFileController@show');
+
 $router->get('/sitemap.xml',            'SitemapController@sitemap');
 $router->get('/robots.txt',             'SitemapController@robots');
 
@@ -151,23 +154,26 @@ try {
 } catch (\Throwable $exception) {
     http_response_code(500);
 
-    $logDir = MP_ROOT . '/storage/logs';
-    if (!is_dir($logDir)) {
-        @mkdir($logDir, 0775, true);
-    }
-    @file_put_contents(
-        $logDir . '/error.log',
-        sprintf(
-            "[%s] %s: %s in %s:%d\n%s\n\n",
-            date('Y-m-d H:i:s'),
-            $exception::class,
-            $exception->getMessage(),
-            $exception->getFile(),
-            $exception->getLine(),
-            $exception->getTraceAsString()
-        ),
-        FILE_APPEND | LOCK_EX
+    $entry = sprintf(
+        "[%s] %s: %s in %s:%d\n%s\n\n",
+        date('Y-m-d H:i:s'),
+        $exception::class,
+        $exception->getMessage(),
+        $exception->getFile(),
+        $exception->getLine(),
+        $exception->getTraceAsString()
     );
+
+    if (config('logging.driver') === 'stderr') {
+        // Container hosts collect stderr; the disk there is read-only anyway.
+        @file_put_contents('php://stderr', $entry);
+    } else {
+        $logDir = (string) config('logging.path', MP_ROOT . '/storage/logs');
+        if (!is_dir($logDir)) {
+            @mkdir($logDir, 0775, true);
+        }
+        @file_put_contents($logDir . '/error.log', $entry, FILE_APPEND | LOCK_EX);
+    }
 
     if (config('app.debug')) {
         echo '<pre style="padding:2rem;font:14px/1.6 ui-monospace,monospace;background:#102A43;color:#fff">';

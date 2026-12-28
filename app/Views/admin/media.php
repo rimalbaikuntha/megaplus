@@ -4,7 +4,8 @@
  * @var array $shipped
  * @var int   $bytes
  * @var int   $maxBytes
- * @var bool  $writable
+ * @var bool   $writable
+ * @var string $driver
  */
 $size = static function (int $b): string {
     if ($b >= 1048576) { return round($b / 1048576, 1) . ' MB'; }
@@ -19,8 +20,13 @@ foreach ($shipped as $group) { $shippedCount += count($group['items']); }
     <div class="alert alert--error">
         <?= icon('alert') ?>
         <span>
-            The uploads folder is not writable, so nothing can be saved. On cPanel set
-            <code>public/uploads</code> to permissions 755 and make sure it is owned by the web user.
+            <?php if ($driver === 'database'): ?>
+                The <code>media</code> table is missing, so nothing can be saved. Run the installer
+                against this database, or import the schema file, and reload.
+            <?php else: ?>
+                The uploads folder is not writable, so nothing can be saved. On cPanel set
+                <code>public/uploads</code> to permissions 755 and make sure it is owned by the web user.
+            <?php endif; ?>
         </span>
     </div>
 <?php endif; ?>
@@ -121,7 +127,12 @@ foreach ($shipped as $group) { $shippedCount += count($group['items']); }
                 </div>
                 <p class="adm-note" style="margin-top:.8rem">
                     JPG, PNG, WebP, AVIF or GIF, up to <?= e((string) round($maxBytes / 1048576, 1)) ?> MB each.
-                    Files are stored by month under <code>public/uploads</code>.
+                    <?php if ($driver === 'database'): ?>
+                        Stored in the database and served from <code>/media/…</code> with a one-year
+                        cache header, because this host has no disk that survives a restart.
+                    <?php else: ?>
+                        Stored by month under <code>public/uploads</code>.
+                    <?php endif; ?>
                 </p>
             </div>
             <div class="adm-card__foot">

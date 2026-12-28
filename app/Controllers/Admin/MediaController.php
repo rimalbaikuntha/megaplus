@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Core\ActivityLog;
 use App\Core\Csrf;
+use App\Core\Storage;
 use App\Core\Upload;
 
 /**
@@ -45,7 +46,8 @@ final class MediaController extends AdminController
             'shipped'  => $this->shipped(),
             'bytes'    => $bytes,
             'maxBytes' => (int) config('uploads.max_bytes', 6291456),
-            'writable' => is_writable((string) config('uploads.path')) || is_writable(dirname((string) config('uploads.path'))),
+            'writable' => Storage::writable(),
+            'driver'   => Storage::driver(),
         ]);
     }
 

@@ -35,7 +35,12 @@ function env(string $key, mixed $default = null): mixed
         }
     }
 
-    $value = $vars[$key] ?? getenv($key);
+    // Real environment variables win over the .env file: on a container host
+    // such as Vercel there is no .env at all, only the process environment.
+    $value = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
+    if ($value === false || $value === null || $value === '') {
+        $value = $vars[$key] ?? null;
+    }
     if ($value === false || $value === null || $value === '') {
         return $default;
     }
@@ -79,6 +84,11 @@ return [
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
             'charset'  => 'utf8mb4',
+            // Managed MySQL (TiDB Cloud, Aiven, PlanetScale…) requires TLS.
+            // Leave DB_SSL_CA empty to use the system trust store.
+            'ssl'      => (bool) env('DB_SSL', false),
+            'ssl_ca'   => env('DB_SSL_CA', ''),
+            'ssl_verify' => (bool) env('DB_SSL_VERIFY', true),
         ],
     ],
 
@@ -160,11 +170,45 @@ return [
         'from_name'  => 'Mega Plus Tours and Travels',
         'from_email' => env('MAIL_FROM', 'noreply@megaplustours.com'),
         'to_email'   => env('MAIL_TO', 'info@megaplustours.com'),
-        'enabled'    => (bool) env('MAIL_ENABLED', false), // PHP mail() is off locally
+        'enabled'    => (bool) env('MAIL_ENABLED', false),
+
+        // log  — write the message to the log and send nothing (local default)
+        // mail — PHP's mail(), which needs a local MTA: cPanel yes, container no
+        // smtp — talk to a real SMTP server; the only option that works on Vercel
+        'driver'     => env('MAIL_DRIVER', 'log'),
+        'smtp' => [
+            'host'       => env('SMTP_HOST', ''),
+            'port'       => (int) env('SMTP_PORT', 587),
+            'username'   => env('SMTP_USERNAME', ''),
+            'password'   => env('SMTP_PASSWORD', ''),
+            'encryption' => env('SMTP_ENCRYPTION', 'tls'),  // tls (STARTTLS) | ssl | none
+            'timeout'    => (int) env('SMTP_TIMEOUT', 12),
+        ],
+    ],
+
+    /* -------------------------------------------------------------- session */
+    'session' => [
+        // files    — PHP's own file sessions (cPanel, XAMPP)
+        // database — a row per session, so logins survive on a host where the
+        //            filesystem is not shared between instances (Vercel)
+        'driver' => env('SESSION_DRIVER', 'files'),
+    ],
+
+    /* -------------------------------------------------------------- logging */
+    'logging' => [
+        // file   — storage/logs/*.log
+        // stderr — the platform's log stream (Vercel, Docker)
+        'driver' => env('LOG_DRIVER', 'file'),
+        'path'   => dirname(__DIR__) . '/storage/logs',
     ],
 
     /* -------------------------------------------------------------- media */
     'uploads' => [
+        // local    — files under public/uploads (cPanel, XAMPP)
+        // database — bytes in the media table, served by /media/… with a long
+        //            cache header; needed where the disk is not writable or not
+        //            shared between instances (Vercel)
+        'driver'     => env('STORAGE_DRIVER', 'local'),
         'path'       => dirname(__DIR__) . '/public/uploads',
         'url'        => '/uploads',
         'max_bytes'  => 6 * 1024 * 1024,

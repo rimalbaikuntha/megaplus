@@ -40,6 +40,29 @@ final class Database
                     'mysql:host=%s;port=%d;dbname=%s;charset=%s',
                     $cfg['host'], $cfg['port'], $cfg['database'], $cfg['charset']
                 );
+
+                // Managed MySQL (TiDB Cloud, Aiven, Azure…) only accepts TLS.
+                if (!empty($cfg['ssl'])) {
+                    $ca = (string) ($cfg['ssl_ca'] ?? '');
+                    if ($ca === '') {
+                        // Containers keep the trust store in one of these places.
+                        foreach ([
+                            '/etc/ssl/certs/ca-certificates.crt',
+                            '/etc/ssl/cert.pem',
+                            '/etc/pki/tls/certs/ca-bundle.crt',
+                        ] as $candidate) {
+                            if (is_readable($candidate)) {
+                                $ca = $candidate;
+                                break;
+                            }
+                        }
+                    }
+                    if ($ca !== '') {
+                        $options[PDO::MYSQL_ATTR_SSL_CA] = $ca;
+                    }
+                    $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = (bool) ($cfg['ssl_verify'] ?? true);
+                }
+
                 self::$pdo = new PDO($dsn, (string) $cfg['username'], (string) $cfg['password'], $options);
                 self::$pdo->exec("SET sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'");
             } else {
@@ -162,7 +185,18 @@ final class Database
         }
     }
 
+    /** @var array<string, bool> */
+    private static array $tableCache = [];
+
     public static function tableExists(string $table): bool
+    {
+        if (isset(self::$tableCache[$table])) {
+            return self::$tableCache[$table];
+        }
+        return self::$tableCache[$table] = self::lookUpTable($table);
+    }
+
+    private static function lookUpTable(string $table): bool
     {
         try {
             if (self::isMysql()) {

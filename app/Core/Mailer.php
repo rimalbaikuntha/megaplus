@@ -5,9 +5,16 @@ declare(strict_types=1);
 namespace App\Core;
 
 /**
- * Notification mail via PHP's mail(), which is what shared hosting gives you.
- * When mail is disabled (local development) messages are written to
- * storage/logs/mail.log instead so nothing is silently lost.
+ * Notification mail.
+ *
+ *   log   write the message to the log and send nothing (local default)
+ *   mail  PHP's mail(), which is what shared hosting gives you
+ *   smtp  talk to a real SMTP server over a socket — needed on a container
+ *         host such as Vercel, which has no local mail transfer agent
+ *
+ * Whatever the driver, a message that cannot be sent is written to the log
+ * rather than silently dropped: an inquiry nobody hears about is worse than a
+ * noisy log.
  */
 final class Mailer
 {
@@ -26,10 +33,25 @@ final class Mailer
         ];
 
         $subjectEncoded = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+        $driver         = (string) config('mail.driver', 'log');
 
-        if (!config('mail.enabled')) {
+        if (!config('mail.enabled') || $driver === 'log') {
             self::log($to, $subject, $htmlBody, 'mail disabled — logged only');
             return true;
+        }
+
+        if ($driver === 'smtp') {
+            $error = self::smtp($to, $subjectEncoded, $htmlBody, $fromEmail, $fromName, $replyTo);
+            if ($error !== null) {
+                self::log($to, $subject, $htmlBody, 'SMTP failed: ' . $error);
+                return false;
+            }
+            return true;
+        }
+
+        if (!function_exists('mail')) {
+            self::log($to, $subject, $htmlBody, 'no mail() on this host — set MAIL_DRIVER=smtp');
+            return false;
         }
 
         $sent = @mail($to, $subjectEncoded, $htmlBody, implode("\r\n", $headers));
@@ -37,6 +59,153 @@ final class Mailer
             self::log($to, $subject, $htmlBody, 'mail() returned false');
         }
         return $sent;
+    }
+
+    /**
+     * Minimal SMTP client: EHLO, optional STARTTLS, AUTH, MAIL FROM, RCPT TO,
+     * DATA. Enough for Brevo, Resend, Postmark, Gmail or a cPanel mailbox, and
+     * small enough to read in one sitting.
+     *
+     * @return string|null null on success, otherwise what went wrong
+     */
+    private static function smtp(
+        string $to,
+        string $encodedSubject,
+        string $htmlBody,
+        string $fromEmail,
+        string $fromName,
+        string $replyTo
+    ): ?string {
+        $cfg        = (array) config('mail.smtp', []);
+        $host       = (string) ($cfg['host'] ?? '');
+        $port       = (int) ($cfg['port'] ?? 587);
+        $encryption = strtolower((string) ($cfg['encryption'] ?? 'tls'));
+        $timeout    = max(5, (int) ($cfg['timeout'] ?? 12));
+
+        if ($host === '') {
+            return 'SMTP_HOST is not set';
+        }
+
+        $endpoint = ($encryption === 'ssl' ? 'ssl://' : '') . $host . ':' . $port;
+        $context  = stream_context_create(['ssl' => ['SNI_enabled' => true]]);
+        $socket   = @stream_socket_client($endpoint, $errno, $errstr, $timeout, STREAM_CLIENT_CONNECT, $context);
+
+        if (!$socket) {
+            return 'could not connect to ' . $host . ':' . $port . ' (' . $errstr . ')';
+        }
+
+        stream_set_timeout($socket, $timeout);
+
+        $read = static function () use ($socket): string {
+            $data = '';
+            while (($line = fgets($socket, 1024)) !== false) {
+                $data .= $line;
+                // The last line of a reply has a space in the fourth column.
+                if (strlen($line) < 4 || $line[3] === ' ') {
+                    break;
+                }
+            }
+            return $data;
+        };
+        $write = static function (string $line) use ($socket): void {
+            fwrite($socket, $line . "\r\n");
+        };
+        $expect = static function (string $reply, string $codes): ?string {
+            $code = substr(trim($reply), 0, 3);
+            return str_contains($codes, $code) ? null : trim($reply);
+        };
+
+        $hostname = (string) (parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost');
+
+        try {
+            if ($problem = $expect($read(), '220')) {
+                return 'greeting: ' . $problem;
+            }
+
+            $write('EHLO ' . $hostname);
+            $capabilities = $read();
+            if ($problem = $expect($capabilities, '250')) {
+                return 'EHLO: ' . $problem;
+            }
+
+            if ($encryption === 'tls') {
+                $write('STARTTLS');
+                if ($problem = $expect($read(), '220')) {
+                    return 'STARTTLS: ' . $problem;
+                }
+                if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                    return 'the TLS handshake failed';
+                }
+                $write('EHLO ' . $hostname);
+                $capabilities = $read();
+                if ($problem = $expect($capabilities, '250')) {
+                    return 'EHLO after STARTTLS: ' . $problem;
+                }
+            }
+
+            $username = (string) ($cfg['username'] ?? '');
+            $password = (string) ($cfg['password'] ?? '');
+
+            if ($username !== '') {
+                if (stripos($capabilities, 'AUTH') === false) {
+                    return 'the server does not offer AUTH';
+                }
+                $write('AUTH LOGIN');
+                if ($problem = $expect($read(), '334')) {
+                    return 'AUTH: ' . $problem;
+                }
+                $write(base64_encode($username));
+                if ($problem = $expect($read(), '334')) {
+                    return 'username rejected: ' . $problem;
+                }
+                $write(base64_encode($password));
+                if ($problem = $expect($read(), '235')) {
+                    return 'password rejected: ' . $problem;
+                }
+            }
+
+            $write('MAIL FROM:<' . $fromEmail . '>');
+            if ($problem = $expect($read(), '250')) {
+                return 'MAIL FROM: ' . $problem;
+            }
+
+            $write('RCPT TO:<' . $to . '>');
+            if ($problem = $expect($read(), '250251')) {
+                return 'RCPT TO: ' . $problem;
+            }
+
+            $write('DATA');
+            if ($problem = $expect($read(), '354')) {
+                return 'DATA: ' . $problem;
+            }
+
+            $headers = [
+                'Date: ' . date('r'),
+                'From: ' . self::encodeName($fromName) . ' <' . $fromEmail . '>',
+                'To: <' . $to . '>',
+                'Reply-To: ' . $replyTo,
+                'Subject: ' . $encodedSubject,
+                'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . $hostname . '>',
+                'MIME-Version: 1.0',
+                'Content-Type: text/html; charset=UTF-8',
+                'Content-Transfer-Encoding: base64',
+                'X-Mailer: MegaPlus/1.0',
+            ];
+
+            $write(implode("\r\n", $headers) . "\r\n");
+            $write(trim(chunk_split(base64_encode($htmlBody), 76, "\r\n")));
+            $write('.');
+
+            if ($problem = $expect($read(), '250')) {
+                return 'the message was refused: ' . $problem;
+            }
+
+            $write('QUIT');
+
+            return null;
+        } finally {
+            @fclose($socket);
+        }
     }
 
     /** Notify the office about a new inquiry. */
@@ -131,10 +300,6 @@ final class Mailer
 
     private static function log(string $to, string $subject, string $body, string $note): void
     {
-        $dir = MP_ROOT . '/storage/logs';
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
         // Keep the logged copy readable: block tags become line breaks first,
         // otherwise every paragraph runs into the next one.
         $text = preg_replace('#<br\s*/?>#i', "\n", $body) ?? $body;
@@ -146,6 +311,16 @@ final class Mailer
             "[%s] %s\nTo: %s\nSubject: %s\n%s\n%s\n\n",
             date('Y-m-d H:i:s'), $note, $to, $subject, str_repeat('-', 60), $text
         );
+
+        if (config('logging.driver') === 'stderr') {
+            @file_put_contents('php://stderr', $entry);
+            return;
+        }
+
+        $dir = (string) config('logging.path', MP_ROOT . '/storage/logs');
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
         @file_put_contents($dir . '/mail.log', $entry, FILE_APPEND | LOCK_EX);
     }
 }

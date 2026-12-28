@@ -57,73 +57,23 @@ final class Upload
             default      => 'jpg',
         };
 
-        $folder   = preg_replace('/[^a-z0-9\-]/', '', strtolower($folder)) ?: 'general';
-        $subPath  = $folder . '/' . date('Y-m');
-        $dir      = rtrim((string) config('uploads.path'), '/\\') . '/' . $subPath;
+        $folder = preg_replace('/[^a-z0-9\-]/', '', strtolower($folder)) ?: 'general';
+        $name   = date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
 
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            return ['ok' => false, 'error' => 'The uploads folder is not writable.'];
-        }
-
-        $name = date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
-        $dest = $dir . '/' . $name;
-
-        if (!move_uploaded_file($file['tmp_name'], $dest)) {
-            return ['ok' => false, 'error' => 'Could not save the file.'];
-        }
-
-        @chmod($dest, 0644);
-        $url = rtrim((string) config('uploads.url'), '/') . '/' . $subPath . '/' . $name;
-
-        return ['ok' => true, 'path' => $dest, 'url' => $url];
+        // Storage decides where that actually goes: a folder on disk, or a row
+        // in the media table when the host has no writable disk.
+        return Storage::put($file['tmp_name'], $folder . '/' . date('Y-m') . '/' . $name, $mime, true);
     }
 
     /** Remove an uploaded file by its public URL. Never touches the shipped library. */
     public static function remove(?string $url): bool
     {
-        if (!$url || !str_starts_with($url, (string) config('uploads.url'))) {
-            return false;
-        }
-        $relative = ltrim(substr($url, strlen((string) config('uploads.url'))), '/');
-        if ($relative === '' || str_contains($relative, '..')) {
-            return false;
-        }
-        $path = rtrim((string) config('uploads.path'), '/\\') . '/' . $relative;
-        return is_file($path) && unlink($path);
+        return Storage::delete($url);
     }
 
-    /** Files currently in the uploads folder, newest first. */
+    /** Everything stored through this app, newest first. */
     public static function library(int $limit = 200): array
     {
-        $root = rtrim((string) config('uploads.path'), '/\\');
-        if (!is_dir($root)) {
-            return [];
-        }
-
-        $items = [];
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)
-        );
-
-        foreach ($iterator as $file) {
-            /** @var \SplFileInfo $file */
-            if (!$file->isFile()) {
-                continue;
-            }
-            $ext = strtolower($file->getExtension());
-            if (!in_array($ext, (array) config('uploads.extensions', []), true)) {
-                continue;
-            }
-            $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($root)));
-            $items[] = [
-                'url'      => rtrim((string) config('uploads.url'), '/') . $relative,
-                'name'     => $file->getFilename(),
-                'size'     => $file->getSize(),
-                'modified' => $file->getMTime(),
-            ];
-        }
-
-        usort($items, static fn ($a, $b) => $b['modified'] <=> $a['modified']);
-        return array_slice($items, 0, $limit);
+        return Storage::library($limit);
     }
 }

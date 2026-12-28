@@ -1,0 +1,59 @@
+# ---------------------------------------------------------------------------
+# Caddy / FrankenPHP configuration for the container image.
+#
+# This is the container counterpart of public/.htaccess — when you change one,
+# change the other. TLS is terminated by the platform in front of us, so this
+# server speaks plain HTTP on $PORT.
+# ---------------------------------------------------------------------------
+{
+	frankenphp
+	auto_https off
+	admin off
+	# The platform's edge sits in front of this container, so its
+	# X-Forwarded-* headers are the only ones we will ever see.
+	servers {
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+:{$PORT:80} {
+	root * /app/public
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		-X-Powered-By
+	}
+
+	# Static assets carry no version in their names, so they are revalidated
+	# rather than cached forever. Files that do get a unique URL — anything
+	# under /media/ — set their own one-year header in PHP.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=604800, stale-while-revalidate=86400"
+
+	@icons path /favicon.ico /favicon.svg /site.webmanifest /assets/img/brand/*
+	header @icons Cache-Control "public, max-age=2592000"
+
+	# Nothing below should ever be downloadable, even if someone copies a file
+	# into the web root by accident.
+	# One path matcher, because repeating the directive would mean "all of
+	# these at once" rather than "any of these".
+	@private path /.* /*/.* /storage/* /database/* /vendor/* *.sqlite *.sql *.log *.md *.yml *.yaml
+	handle @private {
+		respond 404
+	}
+
+	# Everything else: real files are served as they are, and every other URL
+	# goes to public/index.php, which is what the front controller expects.
+	handle {
+		php_server
+	}
+
+	log {
+		output stderr
+		format console
+	}
+}

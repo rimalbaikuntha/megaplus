@@ -5,6 +5,8 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS media;
+DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS activity_log;
 DROP TABLE IF EXISTS page_views;
 DROP TABLE IF EXISTS settings;
@@ -300,4 +302,35 @@ CREATE TABLE activity_log (
     created_at DATETIME     NOT NULL,
     PRIMARY KEY (id),
     KEY idx_log_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Sessions, when SESSION_DRIVER=database (a host with no shared disk).
+CREATE TABLE sessions (
+    id         VARCHAR(128) NOT NULL,
+    payload    MEDIUMTEXT   NOT NULL,
+    expires_at INT UNSIGNED NOT NULL,
+    ip         VARCHAR(45)  DEFAULT '',
+    created_at DATETIME     NOT NULL,
+    updated_at DATETIME     NULL,
+    PRIMARY KEY (id),
+    KEY idx_sessions_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Uploaded files, when STORAGE_DRIVER=database (a host with no writable disk).
+-- Content is base64 so the column stays plain text on both drivers; that costs
+-- a third more space and saves a pile of binary-handling differences.
+CREATE TABLE media (
+    id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    pathname   VARCHAR(255) NOT NULL,
+    filename   VARCHAR(160) NOT NULL,
+    folder     VARCHAR(60)  DEFAULT 'media',
+    mime       VARCHAR(80)  NOT NULL,
+    bytes      INT UNSIGNED NOT NULL DEFAULT 0,
+    checksum   VARCHAR(64)  DEFAULT '',
+    content    LONGTEXT     NOT NULL,
+    created_at DATETIME     NOT NULL,
+    updated_at DATETIME     NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_media_pathname (pathname),
+    KEY idx_media_folder (folder)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
