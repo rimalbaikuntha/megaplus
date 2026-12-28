@@ -49,6 +49,7 @@ return [
 
     /* --------------------------------------------------------- common */
     'common.view_details'   => 'View Details',
+    'common.learn_more' => 'Learn more',
     'common.view_all'       => 'View all',
     'common.from'           => 'From',
     'common.per_person'     => 'per person',

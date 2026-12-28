@@ -54,6 +54,7 @@ return [
 
     /* --------------------------------------------------------- common */
     'common.view_details'   => 'विवरण हेर्नुहोस्',
+    'common.learn_more' => 'थप जान्नुहोस्',
     'common.view_all'       => 'सबै हेर्नुहोस्',
     'common.from'           => 'सुरु',
     'common.per_person'     => 'प्रति व्यक्ति',

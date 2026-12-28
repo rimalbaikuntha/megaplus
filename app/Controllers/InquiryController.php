@@ -26,7 +26,7 @@ final class InquiryController extends Controller
         'experience', 'travel_style', 'pace', 'accommodation', 'interests',
         'duration_days', 'flexible_dates', 'occasion', 'company', 'group_size',
         'package_slug', 'destination_slug', 'estimate_total', 'itinerary_days',
-        'heard_from', 'preferred_contact', 'best_time_to_call', 'newsletter',
+        'heard_from', 'preferred_contact', 'best_time_to_call', 'budget_band',
     ];
 
     public function store(): void
@@ -76,6 +76,7 @@ final class InquiryController extends Controller
 
         $package     = $this->resolvePackage();
         $destination = $this->resolveDestination();
+        $budget      = $this->budget();
 
         $data = [
             'type'                => $type,
@@ -91,8 +92,8 @@ final class InquiryController extends Controller
             'return_date'         => str_input('return_date'),
             'travellers_adults'   => max(1, min(60, int_input('travellers_adults', 1))),
             'travellers_children' => max(0, min(40, int_input('travellers_children', 0))),
-            'budget_min'          => str_input('budget_min'),
-            'budget_max'          => str_input('budget_max'),
+            'budget_min'          => $budget[0],
+            'budget_max'          => $budget[1],
             'package_id'          => $package['id'] ?? null,
             'destination_id'      => $destination['id'] ?? null,
             'priority'            => $this->priorityFor($type),
@@ -156,6 +157,31 @@ final class InquiryController extends Controller
         ]);
 
         $this->render('pages/unsubscribe', ['done' => $done]);
+    }
+
+    /**
+     * Budget comes either as an explicit min/max pair or as a band like
+     * "75000-150000" or "600000+" from the select on the inquiry form.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function budget(): array
+    {
+        $min = str_input('budget_min');
+        $max = str_input('budget_max');
+        if ($min !== '' || $max !== '') {
+            return [$min, $max];
+        }
+
+        $band = str_input('budget_band');
+        if ($band === '') {
+            return ['', ''];
+        }
+        if (str_ends_with($band, '+')) {
+            return [rtrim($band, '+'), ''];
+        }
+        $parts = explode('-', $band, 2);
+        return [$parts[0] ?? '', $parts[1] ?? ''];
     }
 
     /** Resolve ?package= / package_slug / package_id to a record. */
