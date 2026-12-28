@@ -85,6 +85,11 @@ $verify = (string) config('seo.google_site_verify');
 <?= partial('partials/mobile-nav') ?>
 
 <main id="main">
+<?php if (\App\Core\Flash::any()): ?>
+    <div class="shell" style="padding-top:1.2rem">
+        <?= partial('partials/flash') ?>
+    </div>
+<?php endif; ?>
 <?= $content ?>
 </main>
 

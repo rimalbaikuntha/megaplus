@@ -171,12 +171,22 @@ abstract class Model
     protected static function encode(array $data): array
     {
         foreach (static::$jsonColumns as $column) {
-            if (array_key_exists($column, $data) && is_array($data[$column])) {
-                $data[$column] = json_encode(array_values(array_filter(
-                    $data[$column],
-                    static fn ($v) => $v !== '' && $v !== null && $v !== []
-                )), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (!array_key_exists($column, $data) || !is_array($data[$column])) {
+                continue;
             }
+
+            $value = array_filter(
+                $data[$column],
+                static fn ($v) => $v !== '' && $v !== null && $v !== []
+            );
+
+            // Lists (highlights, tags, gallery) are re-indexed so they stay JSON
+            // arrays; maps (an inquiry payload) must keep their keys.
+            if (array_is_list($data[$column])) {
+                $value = array_values($value);
+            }
+
+            $data[$column] = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
         return $data;
     }

@@ -135,9 +135,16 @@ final class Mailer
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
+        // Keep the logged copy readable: block tags become line breaks first,
+        // otherwise every paragraph runs into the next one.
+        $text = preg_replace('#<br\s*/?>#i', "\n", $body) ?? $body;
+        $text = preg_replace('#</(td|th)>#i', "\t", $text) ?? $text;
+        $text = preg_replace('#</(p|div|tr|li|h[1-6]|table|blockquote)>#i', "\n", $text) ?? $text;
+        $text = trim(preg_replace("/\n{3,}/", "\n\n", strip_tags($text)) ?? '');
+
         $entry = sprintf(
             "[%s] %s\nTo: %s\nSubject: %s\n%s\n%s\n\n",
-            date('Y-m-d H:i:s'), $note, $to, $subject, str_repeat('-', 60), strip_tags($body)
+            date('Y-m-d H:i:s'), $note, $to, $subject, str_repeat('-', 60), $text
         );
         @file_put_contents($dir . '/mail.log', $entry, FILE_APPEND | LOCK_EX);
     }

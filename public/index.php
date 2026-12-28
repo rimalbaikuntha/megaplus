@@ -11,13 +11,14 @@ declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 
 use App\Core\Analytics;
-use App\Core\Flash;
 use App\Core\Lang;
 use App\Core\Money;
 use App\Core\Router;
 use App\Core\Seo;
 use App\Core\View;
+use App\Models\Setting;
 
+Setting::applyOverrides();   // saved settings win over config.php defaults
 Lang::boot();
 Money::boot();
 
@@ -35,7 +36,6 @@ $GLOBALS['mp_path'] = $path;
 
 View::share([
     'currentPath' => $path,
-    'flashes'     => Flash::pull(),
 ]);
 
 Analytics::record($path);
@@ -88,16 +88,52 @@ $router->post('/admin/login',           'Admin\AuthController@login');
 $router->post('/admin/logout',          'Admin\AuthController@logout');
 
 $router->group('/admin', ['auth'], static function (Router $r): void {
-    $r->get('',                         'Admin\DashboardController@index');
-    $r->get('/analytics',               'Admin\AnalyticsController@index');
+    $r->get('',                              'Admin\DashboardController@index');
 
-    // Catalogue CRUD is driven by one resource controller and a field map.
-    $r->get('/{resource}',              'Admin\ResourceController@index');
-    $r->get('/{resource}/create',       'Admin\ResourceController@create');
-    $r->post('/{resource}',             'Admin\ResourceController@store');
-    $r->get('/{resource}/{id:\d+}/edit', 'Admin\ResourceController@edit');
-    $r->post('/{resource}/{id:\d+}',    'Admin\ResourceController@update');
-    $r->post('/{resource}/{id:\d+}/delete', 'Admin\ResourceController@destroy');
+    /* ------------------------------------------------------- inquiries */
+    $r->get('/inquiries',                    'Admin\InquiryController@index');
+    $r->get('/inquiries/export',             'Admin\InquiryController@export');
+    $r->get('/inquiries/{id:\d+}',           'Admin\InquiryController@show');
+    $r->post('/inquiries/{id:\d+}',          'Admin\InquiryController@update');
+    $r->post('/inquiries/{id:\d+}/reply',    'Admin\InquiryController@reply');
+    $r->post('/inquiries/{id:\d+}/delete',   'Admin\InquiryController@destroy');
+    $r->post('/inquiries/bulk',              'Admin\InquiryController@bulk');
+
+    /* -------------------------------------------------- people & setup */
+    $r->get('/staff',                        'Admin\StaffController@index');
+    $r->get('/staff/create',                 'Admin\StaffController@create');
+    $r->post('/staff',                       'Admin\StaffController@store');
+    $r->get('/staff/{id:\d+}/edit',          'Admin\StaffController@edit');
+    $r->post('/staff/{id:\d+}',              'Admin\StaffController@update');
+    $r->post('/staff/{id:\d+}/delete',       'Admin\StaffController@destroy');
+    $r->get('/account',                      'Admin\StaffController@account');
+    $r->post('/account',                     'Admin\StaffController@saveAccount');
+
+    $r->get('/settings',                     'Admin\SettingsController@index');
+    $r->post('/settings',                    'Admin\SettingsController@save');
+
+    $r->get('/media',                        'Admin\MediaController@index');
+    $r->post('/media',                       'Admin\MediaController@upload');
+    $r->post('/media/delete',                'Admin\MediaController@destroy');
+
+    $r->get('/subscribers',                  'Admin\SubscriberController@index');
+    $r->get('/subscribers/export',           'Admin\SubscriberController@export');
+    $r->post('/subscribers/{id:\d+}/delete', 'Admin\SubscriberController@destroy');
+
+    $r->get('/analytics',                    'Admin\AnalyticsController@index');
+
+    /* ------------------------------------------------------- catalogue -
+     | destinations, packages, experiences, testimonials, posts, banners —
+     | all driven by one controller and the field map in app/Admin/resources.php
+     */
+    $r->get('/{resource}',                        'Admin\ResourceController@index');
+    $r->get('/{resource}/create',                 'Admin\ResourceController@create');
+    $r->post('/{resource}',                       'Admin\ResourceController@store');
+    $r->get('/{resource}/{id:\d+}/edit',          'Admin\ResourceController@edit');
+    $r->post('/{resource}/{id:\d+}',              'Admin\ResourceController@update');
+    $r->post('/{resource}/{id:\d+}/delete',       'Admin\ResourceController@destroy');
+    $r->post('/{resource}/{id:\d+}/duplicate',    'Admin\ResourceController@duplicate');
+    $r->post('/{resource}/{id:\d+}/toggle',       'Admin\ResourceController@toggle');
 });
 
 $router->fallback(static function (): void {

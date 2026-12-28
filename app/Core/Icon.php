@@ -141,4 +141,12 @@ final class Icon
     {
         return isset(self::PATHS[$name]);
     }
+
+    /** Every icon name, for the admin icon picker. @return array<int, string> */
+    public static function names(): array
+    {
+        $names = array_keys(self::PATHS);
+        sort($names);
+        return $names;
+    }
 }

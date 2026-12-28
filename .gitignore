@@ -1,0 +1,19 @@
+# Local environment — never commit real credentials
+.env
+
+# Runtime data: the database, logs, caches and anything staff upload
+storage/*.sqlite
+storage/*.sqlite-journal
+storage/logs/*
+!storage/logs/.gitkeep
+storage/cache/*
+!storage/cache/.gitkeep
+public/uploads/*
+!public/uploads/.gitkeep
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

@@ -59,6 +59,57 @@ final class Setting
         self::$cache = null;
     }
 
+    /**
+     * Let saved settings override config.php for the handful of values the
+     * admin screen owns. Called once per request, right after boot.
+     */
+    public static function applyOverrides(): void
+    {
+        $saved = self::all();
+        if ($saved === []) {
+            return;
+        }
+
+        $map = [
+            'google_analytics'     => 'seo.google_analytics',
+            'google_site_verify'   => 'seo.google_site_verify',
+            'inquiry_notify_email' => 'mail.to_email',
+            'mail_from_email'      => 'mail.from_email',
+        ];
+        foreach ($map as $key => $path) {
+            if (($saved[$key] ?? '') !== '') {
+                self::put($path, $saved[$key]);
+            }
+        }
+
+        if (isset($saved['mail_enabled'])) {
+            self::put('mail.enabled', in_array(strtolower($saved['mail_enabled']), ['1', 'true', 'yes', 'on'], true));
+        }
+
+        foreach (array_keys((array) config('currency.rates', [])) as $code) {
+            $key = 'currency_rate_' . $code;
+            if (isset($saved[$key]) && (float) $saved[$key] > 0) {
+                self::put("currency.rates.{$code}.rate", (float) $saved[$key]);
+            }
+        }
+    }
+
+    /** Write one dotted path into the in-memory config array. */
+    private static function put(string $path, mixed $value): void
+    {
+        $ref = &$GLOBALS['mp_config'];
+        foreach (explode('.', $path) as $segment) {
+            if (!is_array($ref)) {
+                return;
+            }
+            if (!array_key_exists($segment, $ref)) {
+                $ref[$segment] = [];
+            }
+            $ref = &$ref[$segment];
+        }
+        $ref = $value;
+    }
+
     public static function setMany(array $pairs): void
     {
         foreach ($pairs as $key => $value) {
