@@ -39,7 +39,7 @@ final class BlogController extends Controller
             'description' => $label
                 ? 'Articles on ' . strtolower($label) . ' from the Mega Plus travel desk — written by the consultants who book these trips every week.'
                 : 'Destination guides, visa explainers, budget breakdowns and seasonal advice from working travel consultants in Kathmandu. Practical, current and specific to travellers from Nepal.',
-            'image'  => '/assets/img/blog/blog-visa-guide.jpg',
+            'image'  => '/assets/img/blog/schengen-visa.jpg',
             'robots' => ($page > 1 || $query !== '') ? 'noindex, follow' : null,
         ], array_filter([
             'Blog' => '/blog',
@@ -85,7 +85,7 @@ final class BlogController extends Controller
 
         Post::increment((int) $post['id'], 'views');
 
-        $image   = $post['image'] ?: '/assets/img/blog/blog-visa-guide.jpg';
+        $image   = $post['image'] ?: '/assets/img/blog/schengen-visa.jpg';
         $summary = $post['meta_description'] ?: excerpt(strip_tags((string) $post['excerpt']), 250);
 
         $this->seo([

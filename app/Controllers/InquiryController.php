@@ -27,6 +27,7 @@ final class InquiryController extends Controller
         'duration_days', 'flexible_dates', 'occasion', 'company', 'group_size',
         'package_slug', 'destination_slug', 'estimate_total', 'itinerary_days',
         'heard_from', 'preferred_contact', 'best_time_to_call', 'budget_band',
+        'region', 'days', 'people', 'style', 'estimated_budget', 'trip_days',
     ];
 
     public function store(): void
@@ -234,8 +235,30 @@ final class InquiryController extends Controller
         if ($destination) {
             $payload['destination_name'] = $destination['name'];
         }
-        if (!empty($_POST['itinerary'])) {
-            $payload['itinerary'] = mb_substr((string) $_POST['itinerary'], 0, 6000);
+        // Day-by-day sketch from the itinerary builder on /plan-your-trip
+        $titles = (array) ($_POST['day_title'] ?? []);
+        $notes  = (array) ($_POST['day_note'] ?? []);
+        $days   = [];
+        foreach (array_slice($titles, 0, 40) as $i => $title) {
+            $title = trim((string) $title);
+            $note  = trim((string) ($notes[$i] ?? ''));
+            if ($title === '' && $note === '') {
+                continue;
+            }
+            $days[] = [
+                'day'   => count($days) + 1,
+                'title' => mb_substr($title, 0, 160),
+                'note'  => mb_substr($note, 0, 400),
+            ];
+        }
+        if ($days !== []) {
+            $payload['itinerary'] = $days;
+        }
+
+        // An estimate the visitor produced themselves is worth keeping as a number
+        $estimate = str_input('estimated_budget');
+        if ($estimate !== '' && is_numeric($estimate)) {
+            $payload['estimate_total'] = (float) $estimate;
         }
 
         return $payload;
