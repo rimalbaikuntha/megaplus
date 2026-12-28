@@ -15,8 +15,13 @@ final class View
     private static array $sections = [];
     private static array $stack = [];
 
-    public static function share(string $key, mixed $value): void
+    /** Share one value, or a whole map of them, with every template. */
+    public static function share(string|array $key, mixed $value = null): void
     {
+        if (is_array($key)) {
+            self::$shared = $key + self::$shared;
+            return;
+        }
         self::$shared[$key] = $value;
     }
 

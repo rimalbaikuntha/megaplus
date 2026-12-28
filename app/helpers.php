@@ -282,3 +282,15 @@ function compact_number(int|float $n): string
     if ($n >= 1000)    return rtrim(rtrim(number_format($n / 1000, 1), '0'), '.') . 'k';
     return (string) $n;
 }
+
+/** Inline SVG icon. */
+function icon(string $name, string $class = '', array $attributes = []): string
+{
+    return \App\Core\Icon::render($name, $class, $attributes);
+}
+
+/** Render a view partial. */
+function partial(string $template, array $data = []): string
+{
+    return \App\Core\View::partial($template, $data);
+}

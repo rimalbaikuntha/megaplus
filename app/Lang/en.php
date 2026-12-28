@@ -23,6 +23,7 @@ return [
     'nav.close'         => 'Close',
 
     /* ----------------------------------------------------------- hero */
+    'hero.eyebrow'      => 'Nepal · Asia · Europe · and well beyond',
     'hero.title'        => 'Explore More. Experience More. Travel Beyond Limits.',
     'hero.subtitle'     => 'Your journey begins here. Discover extraordinary destinations, unforgettable experiences, and personalized travel packages with Mega Plus Tours and Travels.',
     'hero.cta.explore'  => 'Explore Destinations',
@@ -98,6 +99,7 @@ return [
     'section.why.title'             => 'A travel company that answers the phone',
     'section.why.lead'              => 'We are a small team of consultants in Kathmandu who plan trips the way we would plan our own.',
     'section.testimonials.eyebrow'  => 'Traveller stories',
+    'section.testimonials.lead'     => 'Sample feedback shown while we collect verified reviews — see the note on each card.',
     'section.testimonials.title'    => 'What our travellers say',
     'section.blog.eyebrow'          => 'Travel guides',
     'section.blog.title'            => 'Plan smarter before you fly',

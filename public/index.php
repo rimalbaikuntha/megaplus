@@ -1,0 +1,148 @@
+<?php
+
+/**
+ * Mega Plus Tours and Travels — front controller.
+ *
+ * Every request that is not a real file on disk arrives here (see .htaccess).
+ */
+
+declare(strict_types=1);
+
+require __DIR__ . '/../app/bootstrap.php';
+
+use App\Core\Analytics;
+use App\Core\Flash;
+use App\Core\Lang;
+use App\Core\Money;
+use App\Core\Router;
+use App\Core\Seo;
+use App\Core\View;
+
+Lang::boot();
+Money::boot();
+
+$requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+$path       = (string) (parse_url($requestUri, PHP_URL_PATH) ?: '/');
+
+// Strip the sub-directory the app is installed in, if any.
+$base = rtrim((string) config('app.base_path', ''), '/');
+if ($base !== '' && str_starts_with($path, $base)) {
+    $path = substr($path, strlen($base)) ?: '/';
+}
+$path = '/' . trim($path, '/');
+
+$GLOBALS['mp_path'] = $path;
+
+View::share([
+    'currentPath' => $path,
+    'flashes'     => Flash::pull(),
+]);
+
+Analytics::record($path);
+
+$router = new Router();
+
+/* ---------------------------------------------------------------- public */
+
+$router->get('/',                       'HomeController@index');
+
+$router->get('/destinations',           'DestinationController@index');
+$router->get('/destinations/{slug}',    'DestinationController@show');
+
+$router->get('/packages',               'PackageController@index');
+$router->get('/offers',                 'PackageController@offers');
+$router->get('/packages/{slug}',        'PackageController@show');
+$router->get('/packages/{slug}/itinerary', 'PackageController@itinerary');
+
+$router->get('/experiences',            'ExperienceController@index');
+$router->get('/experiences/{slug}',     'ExperienceController@show');
+
+$router->get('/flights',                'ServiceController@flights');
+$router->get('/hotels',                 'ServiceController@hotels');
+$router->get('/visa-services',          'ServiceController@visa');
+$router->get('/visa-services/{slug}',   'ServiceController@visaDetail');
+
+$router->get('/blog',                   'BlogController@index');
+$router->get('/blog/{slug}',            'BlogController@show');
+
+$router->get('/about',                  'PageController@about');
+$router->get('/contact',                'PageController@contact');
+$router->get('/plan-your-trip',         'PageController@planTrip');
+$router->get('/wishlist',               'PageController@wishlist');
+$router->get('/track-inquiry',          'PageController@trackInquiry');
+$router->get('/search',                 'PageController@search');
+$router->get('/privacy-policy',         'PageController@privacy');
+$router->get('/terms',                  'PageController@terms');
+$router->get('/unsubscribe',            'InquiryController@unsubscribe');
+
+$router->post('/inquiry',               'InquiryController@store');
+$router->post('/newsletter',            'InquiryController@newsletter');
+
+$router->get('/sitemap.xml',            'SitemapController@sitemap');
+$router->get('/robots.txt',             'SitemapController@robots');
+
+/* ----------------------------------------------------------------- admin */
+
+$router->get('/admin/login',            'Admin\AuthController@showLogin');
+$router->post('/admin/login',           'Admin\AuthController@login');
+$router->post('/admin/logout',          'Admin\AuthController@logout');
+
+$router->group('/admin', ['auth'], static function (Router $r): void {
+    $r->get('',                         'Admin\DashboardController@index');
+    $r->get('/analytics',               'Admin\AnalyticsController@index');
+
+    // Catalogue CRUD is driven by one resource controller and a field map.
+    $r->get('/{resource}',              'Admin\ResourceController@index');
+    $r->get('/{resource}/create',       'Admin\ResourceController@create');
+    $r->post('/{resource}',             'Admin\ResourceController@store');
+    $r->get('/{resource}/{id:\d+}/edit', 'Admin\ResourceController@edit');
+    $r->post('/{resource}/{id:\d+}',    'Admin\ResourceController@update');
+    $r->post('/{resource}/{id:\d+}/delete', 'Admin\ResourceController@destroy');
+});
+
+$router->fallback(static function (): void {
+    http_response_code(404);
+    Seo::set(['title' => 'Page not found', 'robots' => 'noindex, follow']);
+    echo View::render('pages/404', [
+        'message' => 'That page is not here. It may have moved, or the link may have a typo in it.',
+    ], 'layouts/main');
+});
+
+/* -------------------------------------------------------------- dispatch */
+
+try {
+    $router->dispatch((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'), $path);
+} catch (\Throwable $exception) {
+    http_response_code(500);
+
+    $logDir = MP_ROOT . '/storage/logs';
+    if (!is_dir($logDir)) {
+        @mkdir($logDir, 0775, true);
+    }
+    @file_put_contents(
+        $logDir . '/error.log',
+        sprintf(
+            "[%s] %s: %s in %s:%d\n%s\n\n",
+            date('Y-m-d H:i:s'),
+            $exception::class,
+            $exception->getMessage(),
+            $exception->getFile(),
+            $exception->getLine(),
+            $exception->getTraceAsString()
+        ),
+        FILE_APPEND | LOCK_EX
+    );
+
+    if (config('app.debug')) {
+        echo '<pre style="padding:2rem;font:14px/1.6 ui-monospace,monospace;background:#102A43;color:#fff">';
+        echo e($exception::class . ': ' . $exception->getMessage()) . "\n";
+        echo e($exception->getFile() . ':' . $exception->getLine()) . "\n\n";
+        echo e($exception->getTraceAsString());
+        echo '</pre>';
+        exit;
+    }
+
+    View::reset();
+    Seo::set(['title' => 'Something went wrong', 'robots' => 'noindex, nofollow']);
+    echo View::render('pages/500', [], 'layouts/main');
+}
