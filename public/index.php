@@ -177,7 +177,8 @@ try {
             'reason'  => $missingSchema ? 'schema' : 'connection',
             'debug'   => (bool) config('app.debug'),
             'detail'  => config('app.debug') ? $exception->getMessage() : '',
-            'canAuto' => $missingSchema && !Installer::enabled(),
+            'canAuto'   => $missingSchema && !Installer::enabled() && !Installer::ephemeralSqlite(),
+            'ephemeral' => Installer::ephemeralSqlite(),
         ], '');
         exit;
     }

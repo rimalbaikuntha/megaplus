@@ -6,7 +6,8 @@
  * @var string $reason   'connection' or 'schema'
  * @var bool   $debug
  * @var string $detail   only filled in when debug is on
- * @var bool   $canAuto  true when AUTO_INSTALL would fix this
+ * @var bool   $canAuto    true when AUTO_INSTALL would fix this
+ * @var bool   $ephemeral  true when SQLite is configured on a throwaway disk
  */
 ?>
 <div style="min-height:100vh;display:grid;place-items:center;padding:2rem;
@@ -24,15 +25,55 @@
       Almost there — the database isn't connected yet
     </h1>
 
-    <p style="margin:0 0 1.2rem;color:#486581">
-      <?= $reason === 'connection'
-          ? 'The site is running, but it cannot reach its database.'
-          : 'The site can reach its database, but the tables have not been created yet.' ?>
-      Visitors are seeing this page too, so it is worth fixing before you share the address.
-    </p>
+    <?php if (!empty($ephemeral)): ?>
+      <p style="margin:0 0 1.2rem;color:#486581">
+        The site is running, but it has no database to keep anything in. It is
+        set to SQLite, which stores everything in a file next to the code — and
+        this host deletes that file whenever it restarts the app, which it does
+        whenever traffic goes quiet. Every inquiry a customer sent would vanish
+        with it, so the site will not start until it has somewhere real to write.
+      </p>
+      <p style="margin:0 0 1.2rem;color:#486581">
+        Point it at a MySQL database that lives somewhere else, and the rest of
+        the configuration follows:
+      </p>
+    <?php else: ?>
+      <p style="margin:0 0 1.2rem;color:#486581">
+        <?= $reason === 'connection'
+            ? 'The site is running, but it cannot reach its database.'
+            : 'The site can reach its database, but the tables have not been created yet.' ?>
+        Visitors are seeing this page too, so it is worth fixing before you share the address.
+      </p>
+    <?php endif; ?>
 
     <ol style="margin:0 0 1.4rem;padding-left:1.2rem;color:#334E68">
-      <?php if ($reason === 'connection'): ?>
+      <?php if (!empty($ephemeral)): ?>
+        <li style="margin-bottom:.6rem">
+          Create a MySQL database with any provider — put it in Singapore if
+          the choice is offered, it is the closest region to Nepal.
+        </li>
+        <li style="margin-bottom:.6rem">
+          In the host's environment variables set
+          <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_DRIVER=mysql</code>
+          with <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_HOST</code>,
+          <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_PORT</code>,
+          <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_DATABASE</code>,
+          <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_USERNAME</code>,
+          <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_PASSWORD</code>
+          and <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_SSL=true</code>.
+        </li>
+        <li style="margin-bottom:.6rem">
+          Add <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">SESSION_DRIVER=database</code>,
+          <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">STORAGE_DRIVER=database</code> and
+          <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">LOG_DRIVER=stderr</code> in the same place —
+          sessions and uploaded images need somewhere lasting for the same reason.
+        </li>
+        <li style="margin-bottom:.6rem">
+          Add <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">AUTO_INSTALL=true</code>,
+          redeploy, and the first request will build the tables and load the
+          starter content. Turn it off afterwards.
+        </li>
+      <?php elseif ($reason === 'connection'): ?>
         <li style="margin-bottom:.6rem">
           Check these environment variables on the host:
           <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">DB_DRIVER</code>,

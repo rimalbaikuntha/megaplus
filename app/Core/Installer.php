@@ -27,6 +27,31 @@ final class Installer
         return in_array(strtolower((string) env('AUTO_INSTALL', '')), ['1', 'true', 'yes', 'on'], true);
     }
 
+    /**
+     * True when we are on a host that throws its disk away, yet the app is
+     * pointed at a SQLite file on that disk.
+     *
+     * Installing into it would work, and the site would look perfectly fine —
+     * right up to the next cold start, when every inquiry a customer had sent
+     * would be gone. Better to refuse and say so.
+     */
+    public static function ephemeralSqlite(): bool
+    {
+        if ((string) config('database.driver') !== 'sqlite') {
+            return false;
+        }
+
+        // Vercel sets these in every deployment; other container hosts can
+        // opt in with CONTAINER=1.
+        foreach (['VERCEL', 'VERCEL_ENV', 'CONTAINER'] as $marker) {
+            if (env($marker) !== null && env($marker) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** The schema is missing if the first table the app needs is not there. */
     public static function schemaMissing(): bool
     {
@@ -41,6 +66,15 @@ final class Installer
     public static function runIfNeeded(): bool
     {
         if (!self::enabled() || !self::schemaMissing()) {
+            return false;
+        }
+
+        if (self::ephemeralSqlite()) {
+            self::log(
+                'Refusing to install: DB_DRIVER is sqlite on a container host, '
+                . 'where the file is deleted on the next cold start. Set DB_DRIVER=mysql '
+                . 'and the DB_* variables to a database that lives somewhere else.'
+            );
             return false;
         }
 
