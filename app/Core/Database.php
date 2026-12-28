@@ -7,7 +7,6 @@ namespace App\Core;
 use PDO;
 use PDOException;
 use PDOStatement;
-use RuntimeException;
 
 /**
  * Thin PDO wrapper. Speaks SQLite and MySQL so the same models run on a local
@@ -78,9 +77,9 @@ final class Database
             }
         } catch (PDOException $e) {
             if (config('app.debug')) {
-                throw new RuntimeException('Database connection failed: ' . $e->getMessage(), 0, $e);
+                throw new DatabaseUnavailable('Database connection failed: ' . $e->getMessage(), 0, $e);
             }
-            throw new RuntimeException('The site database is unavailable. Please try again shortly.', 0, $e);
+            throw new DatabaseUnavailable('The site database is unavailable.', 0, $e);
         }
 
         return self::$pdo;

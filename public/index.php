@@ -11,6 +11,7 @@ declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 
 use App\Core\Analytics;
+use App\Core\DatabaseUnavailable;
 use App\Core\Lang;
 use App\Core\Money;
 use App\Core\Router;
@@ -80,6 +81,8 @@ $router->post('/newsletter',            'InquiryController@newsletter');
 
 // Files stored in the database (STORAGE_DRIVER=database); a no-op otherwise.
 $router->get('/media/{id:\d+}/{name}', 'MediaFileController@show');
+
+$router->get('/health',                 'PageController@health');
 
 $router->get('/sitemap.xml',            'SitemapController@sitemap');
 $router->get('/robots.txt',             'SitemapController@robots');
@@ -152,6 +155,24 @@ $router->fallback(static function (): void {
 try {
     $router->dispatch((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'), $path);
 } catch (\Throwable $exception) {
+
+    // A deployment whose database is not ready yet is a setup problem, not a
+    // bug: say which, and what to do about it, instead of "something broke".
+    $missingSchema = $exception instanceof \PDOException
+        && preg_match('/no such table|doesn\'t exist|Base table or view not found/i', $exception->getMessage());
+
+    if ($exception instanceof DatabaseUnavailable || $missingSchema) {
+        http_response_code(503);
+        header('Retry-After: 120');
+        header('Cache-Control: no-store');
+        echo View::render('pages/setup', [
+            'reason' => $missingSchema ? 'schema' : 'connection',
+            'debug'  => (bool) config('app.debug'),
+            'detail' => config('app.debug') ? $exception->getMessage() : '',
+        ], '');
+        exit;
+    }
+
     http_response_code(500);
 
     $entry = sprintf(

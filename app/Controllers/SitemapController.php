@@ -145,6 +145,7 @@ final class SitemapController extends Controller
             'Disallow: /wishlist',
             'Disallow: /track-inquiry',
             'Disallow: /unsubscribe',
+            'Disallow: /health',
             'Disallow: /*?*page=',
             '',
             '# Be polite rather than fast',

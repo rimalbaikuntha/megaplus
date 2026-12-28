@@ -211,6 +211,32 @@ final class PageController extends Controller
         ]);
     }
 
+    /**
+     * A one-line answer to "did that deploy work?".
+     *
+     * Deliberately dull: whether the database answers and whether the content
+     * is there. No versions, no paths, no credentials — this URL is public.
+     */
+    public function health(): void
+    {
+        $checks = ['database' => false, 'content' => false];
+
+        try {
+            $checks['database'] = \App\Core\Database::scalar('SELECT 1') !== null;
+            $checks['content']  = (int) \App\Models\Package::count() > 0;
+        } catch (\Throwable) {
+            // Leave the failed check false; the status code carries the news.
+        }
+
+        $ok = !in_array(false, $checks, true);
+
+        json_response([
+            'ok'      => $ok,
+            'checks'  => $checks,
+            'time'    => gmdate('c'),
+        ], $ok ? 200 : 503);
+    }
+
     public function privacy(): void
     {
         $this->seo([

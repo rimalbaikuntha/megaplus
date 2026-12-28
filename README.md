@@ -152,9 +152,27 @@ the defaults:
 `PORT` is set to 80 by the Dockerfile; leave it alone unless you know why you
 are changing it.
 
-### 3. Deploy
+### 3. Connect GitHub, so every push publishes itself
 
-Push to GitHub and import the repository in Vercel, or:
+This is the whole point of deploying here, and it is set up once:
+
+1. Push this repository to GitHub (it already has a remote).
+2. On vercel.com: **Add New → Project → Import Git Repository**, and pick the
+   repo. Authorise the Vercel GitHub app for it if asked.
+3. Vercel finds the root `Dockerfile` and selects the **Container** preset on
+   its own. Leave Build Command, Output Directory and Install Command empty —
+   there is nothing to build.
+4. Paste in the environment variables from the table above *before* the first
+   deploy, and tick Production, Preview and Development for each.
+5. Click **Deploy**.
+
+From then on every push to `main` builds and goes live by itself, and every
+push to another branch gets its own preview URL. Nothing in the repository
+needs to change for that — no deploy keys, no workflow file. The
+`.github/workflows/ci.yml` in here only lints the code; it does not deploy,
+and it cannot block a deploy.
+
+The command-line equivalent, if you prefer it:
 
 ```bash
 npx vercel@latest login
@@ -162,30 +180,66 @@ npx vercel@latest link
 npx vercel@latest deploy --prod
 ```
 
-Vercel detects the `Dockerfile`, builds the image and deploys it. Then attach
-`megaplus.com.np` under Project → Settings → Domains, and let it issue the
-certificate.
+> On the free plan Vercel will not connect a project to a repository owned by
+> a GitHub **organisation** — a repository under your own account is fine.
+> If you ever move this repo into an org, that link breaks until you upgrade.
 
-### 4. Check it worked
+### 4. The domain
 
-- `https://megaplus.com.np/` loads, and the photographs appear.
-- `/admin` signs in, and you are still signed in after moving between screens —
-  that proves database sessions are working.
-- Admin → Media: upload one image. It should appear immediately and still be
-  there after a deploy. The URL will look like `/media/4/your-photo.jpg`.
-- Send yourself a test inquiry from `/contact` and check the mail arrives.
-  If it does not, Vercel's runtime log will say exactly which SMTP step failed.
-- `/robots.txt` should invite crawlers in — if it refuses them, `APP_ENV` is
-  not `production`.
+Project → Settings → Domains → add `megaplus.com.np`, and add `www.megaplus.com.np`
+too so one can redirect to the other.
 
-### What this costs you
+Vercel then shows the exact DNS records for *your* project. **Use the values on
+that screen**, not values copied from a guide: the apex IP and the `www` CNAME
+target are now assigned per project. Typically it is an `A` record on the apex
+and a `CNAME` on `www`.
 
-Vercel bills the container by active CPU time, and it scales to zero between
-visitors, so a quiet brochure site is cheap — but the database, the mail
-provider and the bandwidth are separate bills, and cold starts add about a
-second to the first request after a quiet spell. Plain PHP hosting avoids all
-three and runs this same code with `SESSION_DRIVER=files`,
-`STORAGE_DRIVER=local` and SQLite. The instructions for that follow.
+Those records go in your registrar's DNS panel for the `.com.np` domain. Delete
+any `AAAA` record on the apex first, or verification sticks on "Invalid
+Configuration". Propagation is usually minutes, occasionally a few hours, and
+the HTTPS certificate is issued automatically once the records resolve.
+
+### 5. Check it worked
+
+- `https://megaplus.com.np/health` answers `{"ok":true,...}`. If it says
+  `"database": false` the database variables are wrong; `"content": false`
+  means the database is reachable but was never seeded.
+- The home page loads with its photographs.
+- `/admin` signs in — and you are **still** signed in after clicking through
+  four or five screens. If you get bounced to the login page,
+  `SESSION_DRIVER` is not set to `database`.
+- Admin → Media: upload one image. It should still be there after the next
+  deploy. Its URL will look like `/media/4/your-photo.jpg`.
+- Send yourself an inquiry from `/contact`. If no mail arrives, Admin →
+  Settings has the mail switches, and the failure is recorded in the activity
+  log with the exact SMTP error.
+- `/robots.txt` invites crawlers in. If it refuses them, `APP_ENV` is not
+  `production`.
+
+### What the free plan gives you, and where it stops
+
+Hobby includes the container runtime (in Beta), 100 GB of data transfer and
+10 GB of origin transfer a month, 100 deployments a day, one region — `sin1`
+is already set in `vercel.json`, which matters, because the default is
+Washington D.C. and Nepal is a long way from there — and up to 50 domains on a
+project. Caching does the heavy lifting on transfer: the photographs are served
+with week-long cache headers and uploaded images with a year, so the CDN serves
+most requests without waking the container.
+
+Three things to know before you rely on it:
+
+- **Runtime logs are kept about an hour on Hobby.** That is why failed emails
+  are also written to the activity log in the database, where they keep.
+- **Exceed a limit and a Hobby project can be paused** rather than billed, and
+  it does not resume by itself. For a business phone number on a landing page,
+  that is a real risk — worth watching the usage graph in the first month.
+- **Check Vercel's terms before putting a commercial business on Hobby.** Their
+  fair-use page lists "blogs, ecommerce, and marketing sites" as fair use and
+  the Hobby docs page says nothing about commercial use, but their Terms of
+  Service is the authority and widely described as reserving Hobby for
+  non-commercial projects. A travel agency selling tours is commercial. If it
+  is a problem, Pro is about USD 20 a month — or the same code runs on NPR
+  1,500-a-year cPanel hosting with SQLite, as described below.
 
 ### Running the container locally
 
@@ -292,6 +346,11 @@ also checks a named permission, so a URL typed directly is still refused.
 custom trip, callback — posts to one endpoint and lands in one `inquiries`
 table with a `type` column and a JSON `payload` for the fields unique to that
 form. That is why one pipeline screen and one CSV export cover all of them.
+
+**When something is not set up yet.** A request that cannot reach the database,
+or finds no tables, gets a 503 and a page that says which of the two it is and
+what to do — not a blank "something went wrong". `/health` answers the same
+question as JSON for a deploy check: `{"ok":true,"checks":{"database":true,"content":true}}`.
 
 **Sessions and uploads.** Both have a second driver for hosts with no durable
 disk. `SESSION_DRIVER=database` keeps one row per session, so a signed-in user

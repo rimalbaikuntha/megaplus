@@ -60,6 +60,9 @@ final class Mailer
             $error = self::smtp($to, $subjectEncoded, $htmlBody, $fromEmail, $fromName, $replyTo);
             if ($error !== null) {
                 self::log($to, $subject, $htmlBody, 'SMTP failed: ' . $error);
+                // Hosts keep runtime logs for an hour or two; the activity log
+                // is in the database, where you will still find this next week.
+                ActivityLog::record('mail.failed', 'mail', 0, $to . ' — ' . $error);
                 return false;
             }
             return true;
