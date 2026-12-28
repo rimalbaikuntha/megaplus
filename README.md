@@ -227,9 +227,18 @@ Container preset was not used, and `public/index.php` is being served as a
 download. `/assets/css/style.css` still works, every real page gives a 404,
 and the browser offers to save `index.php`.
 
-Fix it in **Project → Settings → Build and Deployment → Framework Preset →
-Container**, clear any Output Directory value, then redeploy
-(Deployments → the latest one → Redeploy). On the command line:
+`vercel.json` now pins this, which is the fix:
+
+```json
+"framework": "container",
+"outputDirectory": null
+```
+
+Settings in `vercel.json` override the dashboard, so a push is enough. If you
+ever need to change it by hand, it is **Project → Settings → Build and
+Deployment → Framework Preset → Container**, with Output Directory cleared,
+followed by a redeploy (Deployments → the latest one → Redeploy). On the
+command line:
 
 ```bash
 npx vercel@latest link
@@ -347,7 +356,7 @@ database/
   seeds/                  the starter content itself
 Dockerfile.vercel         image for Vercel's container runtime and any Docker host
 Caddyfile                 the container's web server config — the .htaccess counterpart
-vercel.json               pins the function to the Singapore region
+vercel.json               selects the container runtime, pins the Singapore region
 .vercelignore             what not to upload
 public/
   index.php               front controller — every request lands here
