@@ -6,8 +6,13 @@
 # with the Caddy web server, so one process serves both the PHP and the static
 # files — no nginx, no php-fpm pool to tune.
 #
+# The name matters: "Dockerfile.vercel" makes Vercel pick the Container preset
+# ahead of anything else it thinks it has detected. With a plain "Dockerfile"
+# it may decide the repository is a static site, publish public/ as files and
+# serve index.php as a download instead of running it.
+#
 # Local check (needs Docker):
-#   docker build -t megaplus .
+#   docker build -f Dockerfile.vercel -t megaplus .
 #   docker run --rm -p 8080:80 --env-file .env megaplus
 # ---------------------------------------------------------------------------
 # PHP 8.4 is the version in Vercel's own PHP-on-Docker guide. The code is

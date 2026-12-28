@@ -83,7 +83,7 @@ prints the starter login.
 
 ## Deploy to Vercel (GitHub → megaplus.com.np)
 
-Vercel runs this through its **container runtime**: it finds the `Dockerfile`
+Vercel runs this through its **container runtime**: it finds `Dockerfile.vercel`
 in the repository root, builds an image with FrankenPHP (PHP plus the Caddy web
 server), and serves it from a function that scales to zero when nobody is
 looking. The older community PHP runtime is archived and is not used here.
@@ -159,9 +159,13 @@ This is the whole point of deploying here, and it is set up once:
 1. Push this repository to GitHub (it already has a remote).
 2. On vercel.com: **Add New → Project → Import Git Repository**, and pick the
    repo. Authorise the Vercel GitHub app for it if asked.
-3. Vercel finds the root `Dockerfile` and selects the **Container** preset on
-   its own. Leave Build Command, Output Directory and Install Command empty —
-   there is nothing to build.
+3. Set **Framework Preset** to **Container**, and leave Build Command, Output
+   Directory and Install Command empty. Check this even if the screen looks
+   right: if Vercel decides the project is a static site and sets Output
+   Directory to `public`, it publishes the PHP files as downloads instead of
+   running them — the home page then serves the source of `index.php`. The
+   file is named `Dockerfile.vercel` precisely so the Container preset wins,
+   but confirm the setting anyway.
 4. Paste in the environment variables from the table above *before* the first
    deploy, and tick Production, Preview and Development for each.
 5. Click **Deploy**.
@@ -216,6 +220,28 @@ the HTTPS certificate is issued automatically once the records resolve.
 - `/robots.txt` invites crawlers in. If it refuses them, `APP_ENV` is not
   `production`.
 
+### If the site shows you PHP code instead of the home page
+
+That means Vercel is publishing the files rather than running them: the
+Container preset was not used, and `public/index.php` is being served as a
+download. `/assets/css/style.css` still works, every real page gives a 404,
+and the browser offers to save `index.php`.
+
+Fix it in **Project → Settings → Build and Deployment → Framework Preset →
+Container**, clear any Output Directory value, then redeploy
+(Deployments → the latest one → Redeploy). On the command line:
+
+```bash
+npx vercel@latest link
+npx vercel@latest project update --framework container --yes
+npx vercel@latest deploy --prod
+```
+
+While it is in that state the PHP source is readable by anyone with the URL.
+There are no passwords in the source — every secret comes from the
+environment, and `.env` is never uploaded — but fix it before sharing the
+address.
+
 ### What the free plan gives you, and where it stops
 
 Hobby includes the container runtime (in Beta), 100 GB of data transfer and
@@ -244,7 +270,7 @@ Three things to know before you rely on it:
 ### Running the container locally
 
 ```bash
-docker build -t megaplus .
+docker build -f Dockerfile.vercel -t megaplus .
 docker run --rm -p 8080:80 --env-file .env megaplus
 ```
 
@@ -319,7 +345,7 @@ database/
   schema.mysql.sql        the same schema for MySQL/MariaDB
   install.php             creates the schema and loads the starter content
   seeds/                  the starter content itself
-Dockerfile                image for Vercel's container runtime and any Docker host
+Dockerfile.vercel         image for Vercel's container runtime and any Docker host
 Caddyfile                 the container's web server config — the .htaccess counterpart
 vercel.json               pins the function to the Singapore region
 .vercelignore             what not to upload
