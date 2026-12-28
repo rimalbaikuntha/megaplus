@@ -2,8 +2,14 @@
 
 A complete travel booking and tourism platform — public website plus staff
 dashboard — written in plain PHP 8 with no framework, no Composer and no build
-step. Copy the folder onto a cPanel account, point the domain at `public/`, and
-it runs.
+step.
+
+It runs two ways from the same code:
+
+- **Vercel**, through the container runtime, with MySQL, database-backed
+  sessions and uploads, and SMTP mail — see [Deploy to Vercel](#deploy-to-vercel-github--megapluscomnp).
+- **Ordinary PHP hosting** (cPanel, a VPS, XAMPP) — copy the folder up, point
+  the domain at `public/`, and it runs with SQLite and no services at all.
 
 ---
 
@@ -75,6 +81,123 @@ prints the starter login.
 
 ---
 
+## Deploy to Vercel (GitHub → megaplus.com.np)
+
+Vercel runs this through its **container runtime**: it finds the `Dockerfile`
+in the repository root, builds an image with FrankenPHP (PHP plus the Caddy web
+server), and serves it from a function that scales to zero when nobody is
+looking. The older community PHP runtime is archived and is not used here.
+
+A container has no disk worth keeping: anything written inside it disappears
+when the instance is replaced, and a second instance never sees it. So three
+things move out of the filesystem, which is what `SESSION_DRIVER`,
+`STORAGE_DRIVER` and `LOG_DRIVER` are for. Get those wrong and the symptoms are
+confusing — people get signed out at random, every form says "your session
+expired", uploaded photos vanish an hour later.
+
+### 1. A MySQL database
+
+SQLite cannot work here, because the file would live inside the container.
+Create a MySQL database with any provider and put it in **Singapore** if you
+can — it is the closest region to Nepal that most providers offer, and the
+container is pinned to `sin1` in `vercel.json`.
+
+TiDB Cloud Serverless, Aiven and Railway all work; so does a MySQL database on
+ordinary Nepali hosting, as long as it accepts connections from outside. Note
+the host, port, database name, user and password.
+
+Then load the schema and the starter content **from your own machine**, since
+there is no shell on Vercel:
+
+```bash
+# .env on your machine, pointing at the remote database
+DB_DRIVER=mysql
+DB_HOST=gateway01.ap-southeast-1.prod.aws.tidbcloud.com
+DB_PORT=4000
+DB_DATABASE=megaplus
+DB_USERNAME=...
+DB_PASSWORD=...
+DB_SSL=true
+
+php database/install.php     # creates every table and loads the content
+```
+
+If your provider gives you a web console instead, import
+`database/schema.mysql.sql` there and then run `php database/install.php
+--seed-only` locally.
+
+### 2. Environment variables in Vercel
+
+Project → Settings → Environment Variables. The ones that *must* differ from
+the defaults:
+
+| Variable | Value | Why |
+|---|---|---|
+| `APP_ENV` | `production` | Hides errors, lets search engines in |
+| `APP_DEBUG` | `false` | Never show a stack trace to a customer |
+| `APP_URL` | `https://megaplus.com.np` | Canonical URLs, sitemap, email links |
+| `APP_KEY` | a 64-character random string | Salts the analytics visitor hash |
+| `DB_DRIVER` | `mysql` | |
+| `DB_HOST` `DB_PORT` `DB_DATABASE` `DB_USERNAME` `DB_PASSWORD` | from your provider | |
+| `DB_SSL` | `true` | Managed MySQL refuses plaintext |
+| `SESSION_DRIVER` | `database` | Otherwise logins drop between instances |
+| `STORAGE_DRIVER` | `database` | Otherwise uploaded images disappear |
+| `LOG_DRIVER` | `stderr` | The disk is read-only; stderr reaches the Vercel log |
+| `MAIL_ENABLED` | `true` | |
+| `MAIL_DRIVER` | `smtp` | There is no `mail()` in a container |
+| `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` | from your mail provider | |
+| `MAIL_FROM` | an address on megaplus.com.np | Anything else gets marked as spam |
+| `MAIL_TO` | where inquiries should land | |
+
+`PORT` is set to 80 by the Dockerfile; leave it alone unless you know why you
+are changing it.
+
+### 3. Deploy
+
+Push to GitHub and import the repository in Vercel, or:
+
+```bash
+npx vercel@latest login
+npx vercel@latest link
+npx vercel@latest deploy --prod
+```
+
+Vercel detects the `Dockerfile`, builds the image and deploys it. Then attach
+`megaplus.com.np` under Project → Settings → Domains, and let it issue the
+certificate.
+
+### 4. Check it worked
+
+- `https://megaplus.com.np/` loads, and the photographs appear.
+- `/admin` signs in, and you are still signed in after moving between screens —
+  that proves database sessions are working.
+- Admin → Media: upload one image. It should appear immediately and still be
+  there after a deploy. The URL will look like `/media/4/your-photo.jpg`.
+- Send yourself a test inquiry from `/contact` and check the mail arrives.
+  If it does not, Vercel's runtime log will say exactly which SMTP step failed.
+- `/robots.txt` should invite crawlers in — if it refuses them, `APP_ENV` is
+  not `production`.
+
+### What this costs you
+
+Vercel bills the container by active CPU time, and it scales to zero between
+visitors, so a quiet brochure site is cheap — but the database, the mail
+provider and the bandwidth are separate bills, and cold starts add about a
+second to the first request after a quiet spell. Plain PHP hosting avoids all
+three and runs this same code with `SESSION_DRIVER=files`,
+`STORAGE_DRIVER=local` and SQLite. The instructions for that follow.
+
+### Running the container locally
+
+```bash
+docker build -t megaplus .
+docker run --rm -p 8080:80 --env-file .env megaplus
+```
+
+Or, with the Vercel CLI and Docker installed, `npx vercel@latest dev --local`.
+
+---
+
 ## Deploy to cPanel shared hosting
 
 1. **Upload.** Put the whole project *above* `public_html`, for example in
@@ -142,6 +265,10 @@ database/
   schema.mysql.sql        the same schema for MySQL/MariaDB
   install.php             creates the schema and loads the starter content
   seeds/                  the starter content itself
+Dockerfile                image for Vercel's container runtime and any Docker host
+Caddyfile                 the container's web server config — the .htaccess counterpart
+vercel.json               pins the function to the Singapore region
+.vercelignore             what not to upload
 public/
   index.php               front controller — every request lands here
   .htaccess               rewrites, caching, security headers
@@ -166,10 +293,21 @@ custom trip, callback — posts to one endpoint and lands in one `inquiries`
 table with a `type` column and a JSON `payload` for the fields unique to that
 form. That is why one pipeline screen and one CSV export cover all of them.
 
-**Email.** `Mailer` uses PHP's `mail()`. With `MAIL_ENABLED=false` nothing is
-sent and every message is appended to `storage/logs/mail.log` instead, which is
-how you test locally. If your host's `mail()` is unreliable, point the site at
-an SMTP relay by replacing the body of `App\Core\Mailer::send()`.
+**Sessions and uploads.** Both have a second driver for hosts with no durable
+disk. `SESSION_DRIVER=database` keeps one row per session, so a signed-in user
+survives being bounced between container instances; `STORAGE_DRIVER=database`
+stores uploaded images in the `media` table and serves them from `/media/<id>/<name>`
+with a one-year cache header, so the CDN fetches each one once. The content is
+held as base64 text rather than a binary column — a third more space, and far
+fewer differences to handle between SQLite and MySQL.
+
+**Email.** `Mailer` speaks three drivers. `log` writes the message to the log
+and sends nothing — the local default, so testing never emails a real customer.
+`mail` uses PHP's `mail()`, which is what shared hosting provides. `smtp` opens
+a socket to a real mail server, which is the only one of the three that works
+inside a container. Whichever is set, a message that cannot be sent is written
+to the log with the reason, and the admin screen says plainly that it was saved
+rather than sent.
 
 **Images.** The shipped photographs were resized offline; each exists as
 `name.jpg`, `name.webp`, `name-sm.jpg` and `name-sm.webp`, and the `picture()`
@@ -204,6 +342,10 @@ person. Add a Google Analytics ID in Settings if you want the full product too.
       actually sell, and every discount's end date.
 - [ ] Set `APP_ENV=production` and `APP_DEBUG=false`, then confirm
       `/robots.txt` allows crawling and `/sitemap.xml` lists your pages.
+- [ ] On Vercel: set `SESSION_DRIVER=database`, `STORAGE_DRIVER=database`,
+      `LOG_DRIVER=stderr` and `MAIL_DRIVER=smtp`, then sign in to `/admin` and
+      click through four or five screens. Being signed out means the session
+      driver did not take.
 - [ ] Turn on `MAIL_ENABLED` and send yourself a test inquiry.
 - [ ] Install an SSL certificate and uncomment the HTTPS redirect block at the
       top of `public/.htaccess`.
@@ -239,3 +381,14 @@ defined in `App\Core\Auth::ROLES` if you need a different split.
 - Bookings are *inquiries*, not transactions. There is no payment gateway and
   no live seat or room inventory — by design, since both need contracts with
   suppliers rather than code.
+- Vercel's container runtime is in Beta, and the function scales to zero: the
+  first visitor after a quiet spell waits roughly a second longer than the
+  next one. Everything that follows is warm.
+- On Vercel the database is a separate service on a separate bill, and every
+  page view costs a round trip to it. Put it in Singapore, not Europe or the
+  United States, or the site will feel slow from Kathmandu.
+- The container image carries all 304 photographs (~35 MB). That is fine, but
+  it means a deploy rebuilds and re-uploads them whenever the image changes.
+- Vercel caps a request body at about 4.5 MB, so an upload larger than that is
+  refused by the platform before PHP ever sees it — another reason to resize
+  photographs to roughly 1600px before uploading them.

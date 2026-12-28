@@ -18,6 +18,20 @@ namespace App\Core;
  */
 final class Mailer
 {
+    /** True when a message would actually leave the server. */
+    public static function delivers(): bool
+    {
+        return (bool) config('mail.enabled') && (string) config('mail.driver', 'log') !== 'log';
+    }
+
+    /** Where an undelivered message ends up, in words a human can act on. */
+    public static function logLocation(): string
+    {
+        return config('logging.driver') === 'stderr'
+            ? 'the platform log stream'
+            : 'storage/logs/mail.log';
+    }
+
     public static function send(string $to, string $subject, string $htmlBody, array $options = []): bool
     {
         $fromName  = (string) ($options['from_name'] ?? config('mail.from_name'));
@@ -35,9 +49,11 @@ final class Mailer
         $subjectEncoded = '=?UTF-8?B?' . base64_encode($subject) . '?=';
         $driver         = (string) config('mail.driver', 'log');
 
-        if (!config('mail.enabled') || $driver === 'log') {
+        if (!self::delivers()) {
             self::log($to, $subject, $htmlBody, 'mail disabled — logged only');
-            return true;
+            // Deliberately false: the message was kept, not sent, and a caller
+            // that tells someone "sent" when it was not is lying for us.
+            return false;
         }
 
         if ($driver === 'smtp') {

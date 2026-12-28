@@ -139,7 +139,8 @@ final class InquiryController extends AdminController
             '/admin/inquiries/' . $id,
             $sent
                 ? 'Reply sent to ' . $inquiry['email'] . '.'
-                : 'Reply saved. Email is disabled in this environment, so it was written to storage/logs/mail.log instead of being sent.',
+                : 'Reply saved against the inquiry, but not sent: email is switched off here, so it went to '
+                    . Mailer::logLocation() . ' instead. Set MAIL_DRIVER and MAIL_ENABLED to send for real.',
             $sent ? 'success' : 'info'
         );
     }

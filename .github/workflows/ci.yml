@@ -1,0 +1,51 @@
+# Lints every PHP file and checks the deployment files parse. No tests to run:
+# the project has no test suite, and pretending otherwise would be worse than
+# saying so.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo, pdo_sqlite, pdo_mysql, mbstring, fileinfo
+          coverage: none
+
+      - name: Lint every PHP file
+        run: |
+          set -e
+          find app public database -name '*.php' -print0 \
+            | xargs -0 -n1 -P4 php -l > /dev/null
+
+      - name: Check JSON files parse
+        run: |
+          for f in vercel.json public/site.webmanifest; do
+            php -r 'json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR); echo $argv[1], " ok\n";' "$f"
+          done
+
+      - name: Install and seed a throwaway SQLite database
+        run: |
+          set -e
+          cp .env.example .env
+          php database/install.php
+
+      - name: Boot the app and fetch a few pages
+        run: |
+          set -e
+          php -S 127.0.0.1:8000 -t public public/router.php &
+          sleep 2
+          for path in / /destinations /packages /blog /contact /sitemap.xml /robots.txt; do
+            code=$(curl -s -o /tmp/page.html -w '%{http_code}' "http://127.0.0.1:8000$path")
+            echo "$code $path"
+            test "$code" = "200"
+            ! grep -qiE 'fatal error|warning:|notice:' /tmp/page.html
+          done
