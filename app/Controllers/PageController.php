@@ -233,6 +233,15 @@ final class PageController extends Controller
         json_response([
             'ok'      => $ok,
             'checks'  => $checks,
+            // Which drivers are in play. Shapes, never secrets: no host, no
+            // user, no password — just enough to see a misconfigured deploy.
+            'using'   => [
+                'database' => (string) config('database.driver'),
+                'session'  => (string) config('session.driver'),
+                'storage'  => (string) config('uploads.driver'),
+                'mail'     => (string) config('mail.driver'),
+                'env'      => (string) config('app.env'),
+            ],
             'time'    => gmdate('c'),
         ], $ok ? 200 : 503);
     }

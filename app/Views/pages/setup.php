@@ -6,6 +6,7 @@
  * @var string $reason   'connection' or 'schema'
  * @var bool   $debug
  * @var string $detail   only filled in when debug is on
+ * @var bool   $canAuto  true when AUTO_INSTALL would fix this
  */
 ?>
 <div style="min-height:100vh;display:grid;place-items:center;padding:2rem;
@@ -49,6 +50,16 @@
           Make sure the database allows connections from outside its own network.
         </li>
       <?php else: ?>
+        <?php if (!empty($canAuto)): ?>
+          <li style="margin-bottom:.6rem">
+            <strong>Without a shell (Vercel and similar):</strong> add the
+            environment variable
+            <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">AUTO_INSTALL=true</code>
+            and redeploy. The next request creates the tables and loads the
+            starter content by itself. Switch it back off afterwards — it is
+            ignored once the tables exist, but there is no reason to leave it on.
+          </li>
+        <?php endif; ?>
         <li style="margin-bottom:.6rem">
           From your own machine, with <code style="background:#F0F4F8;padding:.1rem .35rem;border-radius:5px">.env</code>
           pointing at this same database, run

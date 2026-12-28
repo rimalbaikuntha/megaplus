@@ -126,6 +126,17 @@ If your provider gives you a web console instead, import
 `database/schema.mysql.sql` there and then run `php database/install.php
 --seed-only` locally.
 
+**Or let the site do it.** If you would rather not put the live credentials on
+your own machine, set `AUTO_INSTALL=true` in Vercel and deploy: the first
+request creates every table and loads the starter content, then reloads the
+page. It only ever runs when the `users` table is absent, so it cannot touch a
+database that already holds something, and parallel cold starts take a lock so
+only one of them seeds. Set it back to `false` once the site is up — leaving it
+on changes nothing, but there is no reason to.
+
+Either way, change the administrator password straight afterwards: the starter
+one is published in `database/install.php`.
+
 ### 2. Environment variables in Vercel
 
 Project → Settings → Environment Variables. The ones that *must* differ from
@@ -148,6 +159,7 @@ the defaults:
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` | from your mail provider | |
 | `MAIL_FROM` | an address on megaplus.com.np | Anything else gets marked as spam |
 | `MAIL_TO` | where inquiries should land | |
+| `AUTO_INSTALL` | `true` for the first deploy only | Creates the tables; see below |
 
 `PORT` is set to 80 by the Dockerfile; leave it alone unless you know why you
 are changing it.
@@ -205,9 +217,11 @@ the HTTPS certificate is issued automatically once the records resolve.
 
 ### 5. Check it worked
 
-- `https://megaplus.com.np/health` answers `{"ok":true,...}`. If it says
-  `"database": false` the database variables are wrong; `"content": false`
-  means the database is reachable but was never seeded.
+- `https://megaplus.com.np/health` answers `{"ok":true,...}`. It also reports
+  which drivers are in play — `{"using":{"database":"mysql","session":"database",
+  "storage":"database",...}}` — which is the quickest way to spot a variable
+  that did not take. `"database": false` means the connection details are
+  wrong; `"content": false` means it connected but the tables are not there.
 - The home page loads with its photographs.
 - `/admin` signs in — and you are **still** signed in after clicking through
   four or five screens. If you get bounced to the login page,

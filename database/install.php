@@ -12,7 +12,10 @@
 
 declare(strict_types=1);
 
-if (PHP_SAPI !== 'cli') {
+// Normally a command-line script. App\Core\Installer includes it instead,
+// after defining MP_INSTALL_PROGRAMMATIC, so a host with no shell can still
+// get its tables — see that class for the guard rails.
+if (PHP_SAPI !== 'cli' && !defined('MP_INSTALL_PROGRAMMATIC')) {
     http_response_code(403);
     exit("The installer runs from the command line only.\n");
 }
@@ -22,22 +25,31 @@ require_once dirname(__DIR__) . '/app/bootstrap.php';
 use App\Core\Database;
 use App\Models\Setting;
 
-$args      = array_slice($argv, 1);
+$args      = defined('MP_INSTALL_PROGRAMMATIC') ? (array) (MP_INSTALL_ARGS ?: []) : array_slice($argv, 1);
 $seedOnly  = in_array('--seed-only', $args, true);
 $fresh     = in_array('--fresh', $args, true);
 $driver    = (string) config('database.driver');
 
-function say(string $message, string $level = 'info'): void
-{
-    $prefix = match ($level) {
-        'ok'    => "  \033[32m✓\033[0m ",
-        'warn'  => "  \033[33m!\033[0m ",
-        'error' => "  \033[31m✗\033[0m ",
-        'head'  => "\n\033[1m",
-        default => '    ',
-    };
-    $suffix = $level === 'head' ? "\033[0m" : '';
-    echo $prefix . $message . $suffix . PHP_EOL;
+if (!function_exists('say')) {
+    function say(string $message, string $level = 'info'): void
+    {
+        // Colour codes belong in a terminal; when the installer is driven from
+        // a web request the lines are collected for the log instead.
+        if (defined('MP_INSTALL_PROGRAMMATIC')) {
+            $GLOBALS['mp_install_log'][] = ($level === 'head' ? '' : '  ') . $message;
+            return;
+        }
+
+        $prefix = match ($level) {
+            'ok'    => "  \033[32m✓\033[0m ",
+            'warn'  => "  \033[33m!\033[0m ",
+            'error' => "  \033[31m✗\033[0m ",
+            'head'  => "\n\033[1m",
+            default => '    ',
+        };
+        $suffix = $level === 'head' ? "\033[0m" : '';
+        echo $prefix . $message . $suffix . PHP_EOL;
+    }
 }
 
 say('Mega Plus Tours and Travels — installer', 'head');
@@ -61,7 +73,7 @@ if (!$seedOnly) {
         $sql = file_get_contents(__DIR__ . '/schema.sqlite.sql');
         if ($sql === false) {
             say('Could not read schema.sqlite.sql', 'error');
-            exit(1);
+            throw new RuntimeException('Could not read schema.sqlite.sql');
         }
         Database::connection()->exec($sql);
         say('SQLite schema created at ' . $path, 'ok');
@@ -69,7 +81,7 @@ if (!$seedOnly) {
         $sql = file_get_contents(__DIR__ . '/schema.mysql.sql');
         if ($sql === false) {
             say('Could not read schema.mysql.sql', 'error');
-            exit(1);
+            throw new RuntimeException('Could not read schema.mysql.sql');
         }
         // Strip comments, then run statement by statement.
         $sql = preg_replace('/^--.*$/m', '', $sql) ?? $sql;

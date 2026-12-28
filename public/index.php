@@ -12,6 +12,7 @@ require __DIR__ . '/../app/bootstrap.php';
 
 use App\Core\Analytics;
 use App\Core\DatabaseUnavailable;
+use App\Core\Installer;
 use App\Core\Lang;
 use App\Core\Money;
 use App\Core\Router;
@@ -161,14 +162,22 @@ try {
     $missingSchema = $exception instanceof \PDOException
         && preg_match('/no such table|doesn\'t exist|Base table or view not found/i', $exception->getMessage());
 
+    if ($missingSchema && Installer::runIfNeeded()) {
+        // The tables exist now. Send the visitor to the same URL rather than
+        // trying to finish a request that already failed half way through.
+        header('Cache-Control: no-store');
+        redirect($path);
+    }
+
     if ($exception instanceof DatabaseUnavailable || $missingSchema) {
         http_response_code(503);
         header('Retry-After: 120');
         header('Cache-Control: no-store');
         echo View::render('pages/setup', [
-            'reason' => $missingSchema ? 'schema' : 'connection',
-            'debug'  => (bool) config('app.debug'),
-            'detail' => config('app.debug') ? $exception->getMessage() : '',
+            'reason'  => $missingSchema ? 'schema' : 'connection',
+            'debug'   => (bool) config('app.debug'),
+            'detail'  => config('app.debug') ? $exception->getMessage() : '',
+            'canAuto' => $missingSchema && !Installer::enabled(),
         ], '');
         exit;
     }
