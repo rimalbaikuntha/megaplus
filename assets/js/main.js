@@ -878,9 +878,12 @@
                 ['category', 'region', 'duration'].forEach(function (key) {
                     if (state[key]) parts.push(key + '=' + encodeURIComponent(state[key]));
                 });
-                if (history.replaceState) {
-                    history.replaceState(null, '', location.pathname + (parts.length ? '#' + parts.join('&') : '#all'));
-                }
+                // file:// pages have a null origin, where replaceState throws
+                try {
+                    if (history.replaceState) {
+                        history.replaceState(null, '', location.pathname + (parts.length ? '#' + parts.join('&') : '#all'));
+                    }
+                } catch (err) {}
             }
 
             // Deep links: packages.html#category=honeymoon, destinations.html#region=nepal
