@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Mega Plus Tours and Travels — front-end behaviour
+   Mega Plus Travels & Tours — front-end behaviour
    Vanilla ES2017+, no dependencies, progressive enhancement throughout.
    ========================================================================== */
 (function () {
